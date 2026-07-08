@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>📚 PGDSCM Notes</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+    <style>
+        body { background: #f8f9fa; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .header { background: linear-gradient(135deg, #0d1b2a 0%, #1b3a4b 100%); color: white; padding: 30px 0 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+        .header h1 { font-weight: 700; }
+        .card-term { border-radius: 16px; transition: 0.3s; border: none; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .card-term:hover { transform: translateY(-5px); box-shadow: 0 8px 20px rgba(0,0,0,0.15); }
+        .card-term .card-body { background: white; border-radius: 16px; }
+        .topic-card { border-left: 4px solid #1b3a4b; border-radius: 12px; transition: 0.2s; background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.05); padding: 16px; margin-bottom: 12px; }
+        .topic-card:hover { background: #f1f8ff; border-left-color: #0d6efd; }
+        .keyword-tag { background: #d1e7dd; color: #0a3622; padding: 2px 12px; border-radius: 20px; font-size: 0.75rem; display: inline-block; margin: 2px 3px; }
+        .formula-box { background: #f0f4fa; padding: 10px 16px; border-radius: 10px; font-family: 'Courier New', monospace; font-size: 0.95rem; border: 1px dashed #1b3a4b; display: inline-block; }
+        .status-published { background: #198754; color: white; padding: 2px 14px; border-radius: 30px; font-size: 0.75rem; font-weight: 600; }
+        .status-draft { background: #ffc107; color: #212529; padding: 2px 14px; border-radius: 30px; font-size: 0.75rem; font-weight: 600; }
+        .footer { background: #0d1b2a; color: #adb5bd; padding: 20px 0; margin-top: 40px; text-align: center; }
+        .section-title { font-weight: 700; color: #0d1b2a; border-bottom: 3px solid #1b3a4b; padding-bottom: 8px; display: inline-block; }
+        .last-updated { font-size: 0.85rem; color: #6c757d; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="container d-flex justify-content-between align-items-center flex-wrap">
+        <div>
+            <h1><i class="fas fa-book-open me-2"></i>PGDSCM Notes</h1>
+            <p class="mb-0 text-light-emphasis">Your Supply Chain Management Knowledge Base</p>
+        </div>
+        <div>
+            <span class="badge bg-light text-dark px-3 py-2"><i class="fas fa-database me-1"></i> Live from Notion</span>
+        </div>
+    </div>
+</div>
+
+<div class="container my-4">
+    <div id="app">
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-3">Loading your notes from Notion...</p>
+        </div>
+    </div>
+</div>
+
+<div class="footer">
+    <div class="container">
+        <p class="mb-0"><i class="fas fa-sync-alt me-1"></i> Auto-sync from Notion • Built for PGDSCM</p>
+    </div>
+</div>
+
+<script>
+    (function() {
+        const app = document.getElementById('app');
+
+        function renderTopic(topic) {
+            const statusClass = topic.status === 'Published' ? 'status-published' : 'status-draft';
+            const keywords = topic.keywords ? topic.keywords.split(',').map(k => k.trim()).filter(k => k) : [];
+
+            return `
+                <div class="topic-card">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap">
+                        <h5 class="fw-bold mb-1">${topic.name || 'Untitled'}</h5>
+                        <span class="${statusClass} ms-2">${topic.status || 'Draft'}</span>
+                    </div>
+                    ${topic.content ? `<p class="mt-2 mb-2">${topic.content.replace(/\n/g, '<br>')}</p>` : ''}
+                    ${topic.formula ? `<div class="formula-box mb-2"><i class="fas fa-calculator me-2"></i>${topic.formula}</div>` : ''}
+                    ${keywords.length ? `<div class="mt-2">${keywords.map(k => `<span class="keyword-tag">#${k}</span>`).join(' ')}</div>` : ''}
+                    <div class="mt-2 text-muted small">
+                        <i class="far fa-calendar-alt me-1"></i> ${topic.created || 'N/A'}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function loadData() {
+            try {
+                // API call to Vercel Serverless Function
+                const response = await fetch('/api/notes');
+
+                if (!response.ok) {
+                    const err = await response.text();
+                    throw new Error(`API error ${response.status}: ${err}`);
+                }
+
+                const data = await response.json();
+                const results = data.results || [];
+
+                if (results.length === 0) {
+                    app.innerHTML = `
+                        <div class="alert alert-info text-center py-4">
+                            <i class="fas fa-info-circle me-2"></i>
+                            No published notes found. Please add some entries in Notion and set Status = "Published".
+                        </div>
+                    `;
+                    return;
+                }
+
+                const termMap = {};
+
+                results.forEach(page => {
+                    const props = page.properties || {};
+                    const name = props.Name?.title?.[0]?.plain_text || 'Untitled';
+                    const term = props.Term?.select?.name || 'Uncategorized';
+                    const subject = props.Subject?.select?.name || 'General';
+                    const content = props.Content?.rich_text?.[0]?.plain_text || '';
+                    const keywords = props.Keywords?.rich_text?.[0]?.plain_text || '';
+                    const formula = props.Formula?.rich_text?.[0]?.plain_text || '';
+                    const status = props.Status?.select?.name || 'Draft';
+                    const created = props.Created?.created_time ? new Date(props.Created.created_time).toLocaleDateString() : '';
+
+                    if (!termMap[term]) termMap[term] = {};
+                    if (!termMap[term][subject]) termMap[term][subject] = [];
+
+                    termMap[term][subject].push({ name, content, keywords, formula, status, created });
+                });
+
+                let html = '';
+                const sortedTerms = Object.keys(termMap).sort((a, b) => {
+                    const na = parseInt(a.replace('Term-', '')) || 0;
+                    const nb = parseInt(b.replace('Term-', '')) || 0;
+                    return na - nb;
+                });
+
+                sortedTerms.forEach(term => {
+                    const subjects = termMap[term];
+                    const subjectNames = Object.keys(subjects).sort();
+
+                    html += `
+                        <div class="mb-5">
+                            <h2 class="section-title"><i class="fas fa-layer-group me-2"></i>${term}</h2>
+                            <div class="row mt-3">
+                    `;
+
+                    subjectNames.forEach(sub => {
+                        const topics = subjects[sub];
+                        html += `
+                            <div class="col-lg-6 col-md-12 mb-4">
+                                <div class="card card-term h-100">
+                                    <div class="card-body">
+                                        <h4 class="fw-bold"><i class="fas fa-tag me-2 text-primary"></i>${sub}</h4>
+                                        <hr>
+                                        ${topics.map(t => renderTopic(t)).join('')}
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+
+                    html += `</div></div>`;
+                });
+
+                app.innerHTML = html;
+
+            } catch (error) {
+                console.error('Error:', error);
+                app.innerHTML = `
+                    <div class="alert alert-danger text-center py-4">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Failed to load notes: ${error.message}
+                        <br><small class="text-muted">Check your Notion Token, Database ID, and ensure the database is shared with your integration.</small>
+                    </div>
+                `;
+            }
+        }
+
+        loadData();
+    })();
+</script>
+</body>
+</html>
